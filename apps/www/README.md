@@ -4,7 +4,7 @@ A TanStack Start and React 19 app with file-based routing, server-rendered pages
 
 ## Run locally
 
-Use Node.js 22 and pnpm 10.27.0. From the repository root, run the following commands.
+Use Node.js 22.12.0 or later and pnpm 10.27.0. From the repository root, run the following commands.
 
 ```sh
 pnpm install --frozen-lockfile

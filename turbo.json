@@ -6,6 +6,11 @@
       "dependsOn": [
         "^build"
       ],
+      "env": [
+        "NITRO_PRESET",
+        "VERCEL",
+        "VERCEL_ENV"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         ".env*"
@@ -14,6 +19,7 @@
         ".output/**",
         ".tanstack/**",
         ".nitro/**",
+        ".vercel/output/**",
         "dist/**"
       ]
     },
