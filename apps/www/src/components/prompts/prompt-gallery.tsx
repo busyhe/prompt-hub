@@ -4,17 +4,11 @@ import gsap from 'gsap'
 import { ArrowUpRight, ChevronLeft, ChevronRight, ImageOff, Music2, Play } from 'lucide-react'
 import { Button } from '@workspace/ui/components/button'
 import { cn } from '@workspace/ui/lib/utils'
-import type { PromptItem, PromptMedia } from '@/lib/prompts/types'
+import { mediaKind } from '@/lib/prompts/media'
+import type { PromptItem } from '@/lib/prompts/types'
 import { ImageLightbox } from './image-lightbox'
 
 gsap.registerPlugin(useGSAP)
-
-function mediaKind(media: PromptMedia, type: PromptItem['type']) {
-  if (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(media.url)) return 'video'
-  if (/\.(mp3|wav|ogg|m4a|flac)(\?|#|$)/i.test(media.url)) return 'audio'
-  if (/\.(png|jpe?g|webp|gif|avif|svg)(\?|#|$)/i.test(media.url)) return 'image'
-  return type === 'video' || type === 'audio' ? type : 'image'
-}
 
 export function PromptGallery({ item }: { item: PromptItem }) {
   const [activeIndex, setActiveIndex] = useState(0)

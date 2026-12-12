@@ -31,6 +31,7 @@
   },
   "globalEnv": [
     "NODE_ENV",
+    "DEV",
     "VITE_GA_ID",
     "VITE_SITE_URL",
     "NOTION_TOKEN",

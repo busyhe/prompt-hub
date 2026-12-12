@@ -10,7 +10,14 @@ import { siteConfig, META_THEME_COLORS } from '@/config/site'
 
 import appCss from '../styles.css?url'
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((!t||t==='system')&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.classList.add(d?'dark':'light');r.style.colorScheme=d?'dark':'light'}catch(e){}})()`
+const THEME_INIT_SCRIPT = `(function () {
+  var theme
+  try { theme = localStorage.getItem('theme') } catch {}
+  var dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+  var root = document.documentElement
+  root.classList.add(dark ? 'dark' : 'light')
+  root.style.colorScheme = dark ? 'dark' : 'light'
+})()`
 
 interface RouterContext {
   queryClient: QueryClient
