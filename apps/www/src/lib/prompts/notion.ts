@@ -1,190 +1,180 @@
-import { Client } from '@notionhq/client'
+import { Client, type PageObjectResponse } from '@notionhq/client'
 import { mockPrompts } from './mock'
+import { webUrl } from './media'
 import { isPromptType, type PromptItem, type PromptMedia } from './types'
 
-/**
- * Server-only Notion data access.
- *
- * Env vars (see .env.example):
- * - NOTION_TOKEN        Notion internal integration secret
- * - NOTION_DATABASE_ID  The prompts database id
- *
- * When missing, falls back to built-in mock data so the app runs out of the box.
- */
+const token = process.env.NOTION_TOKEN
+const databaseId = process.env.NOTION_DATABASE_ID
+const notion = token && databaseId ? new Client({ auth: token }) : null
+const useExamples = !token && !databaseId && process.env.NODE_ENV !== 'production'
 
-const NOTION_TOKEN = process.env.NOTION_TOKEN
-const NOTION_DATABASE_ID = process.env.NOTION_DATABASE_ID
+type PromptList = { items: PromptItem[]; source: 'notion' | 'mock' | 'unavailable' }
+type Props = PageObjectResponse['properties']
 
-let client: Client | null = null
-let dataSourceId: string | null = null
+let sourceId: Promise<string> | undefined
+let pendingList: Promise<PromptList> | undefined
 
-function getClient(): Client | null {
-  if (!NOTION_TOKEN || !NOTION_DATABASE_ID) return null
-  if (!client) client = new Client({ auth: NOTION_TOKEN })
-  return client
+// Only the configured data source ID is retained. Do not cache prompt contents
+// or temporary file URLs after the last concurrent request completes.
+function getSourceId(client: Client) {
+  if (!databaseId) throw new Error('Missing database configuration')
+  sourceId ??= client.databases
+    .retrieve({ database_id: databaseId })
+    .then((db) => {
+      const id = 'data_sources' in db && db.data_sources[0]?.id
+      if (!id) throw new Error('No accessible prompt source')
+      return id
+    })
+    .catch((error: unknown) => {
+      sourceId = undefined
+      throw error
+    })
+  return sourceId
 }
 
-/** Notion API 2025-09 splits databases into data sources; resolve and cache the first one. */
-async function getDataSourceId(notion: Client): Promise<string> {
-  if (dataSourceId) return dataSourceId
-  const db = (await notion.databases.retrieve({ database_id: NOTION_DATABASE_ID! })) as {
-    data_sources?: { id: string }[]
-    id: string
-  }
-  dataSourceId = db.data_sources?.[0]?.id ?? db.id
-  return dataSourceId
+function normalizedId(id: string) {
+  return id.replace(/-/g, '').toLowerCase()
 }
 
-/* ---------- property helpers (defensive against schema drift) ---------- */
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Props = Record<string, any>
-
-function richTextToPlain(rt: unknown): string {
-  if (!Array.isArray(rt)) return ''
-  return rt.map((t) => t?.plain_text ?? '').join('')
+function belongsToSource(page: PageObjectResponse, source: string) {
+  const parent = page.parent
+  if (parent?.type === 'data_source_id') return normalizedId(parent.data_source_id) === normalizedId(source)
+  // Older API responses identify the parent database directly.
+  return parent?.type === 'database_id' && !!databaseId && normalizedId(parent.database_id) === normalizedId(databaseId)
 }
 
-function getTitle(props: Props): string {
-  for (const key of Object.keys(props)) {
-    if (props[key]?.type === 'title') return richTextToPlain(props[key].title)
+function plainText(parts: { plain_text: string }[]) {
+  return parts.map((part) => part.plain_text).join('')
+}
+
+function getText(props: Props, ...names: string[]) {
+  for (const name of names) {
+    const prop = props[name]
+    if (prop?.type === 'rich_text') return plainText(prop.rich_text)
+    if (prop?.type === 'title') return plainText(prop.title)
+    if (prop?.type === 'url') return prop.url ?? ''
+    if (prop?.type === 'select') return prop.select?.name ?? ''
   }
   return ''
 }
 
-function getText(props: Props, ...names: string[]): string {
+function getSelect(props: Props, ...names: string[]) {
   for (const name of names) {
-    const p = props[name]
-    if (!p) continue
-    if (p.type === 'rich_text') return richTextToPlain(p.rich_text)
-    if (p.type === 'title') return richTextToPlain(p.title)
-    if (p.type === 'url') return p.url ?? ''
-    if (p.type === 'select') return p.select?.name ?? ''
+    const prop = props[name]
+    if (prop?.type === 'select') return prop.select?.name ?? ''
   }
   return ''
 }
 
-function getSelect(props: Props, ...names: string[]): string {
-  for (const name of names) {
-    const p = props[name]
-    if (p?.type === 'select') return p.select?.name ?? ''
-  }
-  return ''
-}
-
-function getMultiSelect(props: Props, ...names: string[]): string[] {
-  for (const name of names) {
-    const p = props[name]
-    if (p?.type === 'multi_select') return p.multi_select.map((t: { name: string }) => t.name)
+function getTags(props: Props) {
+  for (const name of ['Tags', 'tags', '标签']) {
+    const prop = props[name]
+    if (prop?.type === 'multi_select') return prop.multi_select.map((tag) => tag.name)
   }
   return []
 }
 
-function getFiles(props: Props, ...names: string[]): PromptMedia[] {
-  for (const name of names) {
-    const p = props[name]
-    if (p?.type !== 'files') continue
-    return p.files
-      .map((f: { name?: string; type: string; file?: { url: string }; external?: { url: string } }) => ({
-        url: f.type === 'external' ? f.external?.url : f.file?.url,
-        name: f.name,
-      }))
-      .filter((m: PromptMedia) => Boolean(m.url))
+function getFiles(props: Props): PromptMedia[] {
+  for (const name of ['Media', 'media', '媒体', '示例']) {
+    const prop = props[name]
+    if (prop?.type !== 'files') continue
+    return prop.files.flatMap((file) => {
+      const url = webUrl(file.type === 'external' ? file.external?.url : file.type === 'file' ? file.file?.url : null)
+      return url ? [{ name: file.name, url: url.href }] : []
+    })
   }
   return []
 }
 
-function getUrl(props: Props, ...names: string[]): string | undefined {
-  for (const name of names) {
-    const p = props[name]
-    if (p?.type === 'url' && p.url) return p.url
+function getLink(props: Props) {
+  for (const name of ['Link', 'link', 'URL', '链接']) {
+    const prop = props[name]
+    if (prop?.type === 'url' && prop.url) return webUrl(prop.url)?.href
   }
-  return undefined
 }
 
-function getCheckbox(props: Props, ...names: string[]): boolean | undefined {
-  for (const name of names) {
-    const p = props[name]
-    if (p?.type === 'checkbox') return p.checkbox
-  }
-  return undefined
-}
+function pageToPrompt(page: PageObjectResponse, source: string): PromptItem | null {
+  if (page.in_trash || page.archived || page.is_archived || !belongsToSource(page, source)) return null
+  const props = page.properties
+  const published = props.Published ?? props.published ?? props['发布']
+  if (published && (published.type !== 'checkbox' || !published.checkbox)) return null
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function pageToPrompt(page: any): PromptItem | null {
-  const props: Props = page.properties ?? {}
-  const title = getTitle(props)
+  const titleProp = Object.values(props).find((prop) => prop.type === 'title')
+  const title = titleProp ? plainText(titleProp.title) : ''
   const prompt = getText(props, 'Prompt', 'prompt', '提示词')
-  if (!title || !prompt) return null
+  if (!title.trim() || !prompt.trim()) return null
 
   const rawType = getSelect(props, 'Type', 'type', '类型').toLowerCase()
-  const published = getCheckbox(props, 'Published', 'published', '发布')
-  if (published === false) return null
-
   return {
     id: page.id,
     title,
     type: isPromptType(rawType) ? rawType : 'text',
     prompt,
     description: getText(props, 'Description', 'description', '描述') || undefined,
-    tags: getMultiSelect(props, 'Tags', 'tags', '标签'),
+    tags: getTags(props),
     model: getSelect(props, 'Model', 'model', '模型') || undefined,
-    media: getFiles(props, 'Media', 'media', '媒体', '示例'),
-    link: getUrl(props, 'Link', 'link', 'URL', '链接'),
-    createdAt: page.created_time ?? new Date().toISOString(),
+    media: getFiles(props),
+    link: getLink(props),
+    createdAt: page.created_time,
   }
 }
 
-/* ---------- public api ---------- */
-
-export async function fetchPrompts(): Promise<{ items: PromptItem[]; source: 'notion' | 'mock' | 'unavailable' }> {
-  const notion = getClient()
-  if (!notion) {
-    if (process.env.NODE_ENV === 'production' || NOTION_TOKEN || NOTION_DATABASE_ID) {
-      return { items: [], source: 'unavailable' }
-    }
-    return { items: mockPrompts, source: 'mock' }
-  }
-
+async function loadPrompts(client: Client): Promise<PromptList> {
   try {
-    const dsId = await getDataSourceId(notion)
+    const source = await getSourceId(client)
     const items: PromptItem[] = []
+    const seen = new Set<string>()
     let cursor: string | undefined
 
     do {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const res: any = await (notion as any).dataSources.query({
-        data_source_id: dsId,
+      const res = await client.dataSources.query({
+        data_source_id: source,
         start_cursor: cursor,
         page_size: 100,
         sorts: [{ timestamp: 'created_time', direction: 'descending' }],
       })
       for (const page of res.results) {
-        const item = pageToPrompt(page)
+        if (page.object !== 'page' || !('properties' in page)) continue
+        const item = pageToPrompt(page, source)
         if (item) items.push(item)
       }
-      cursor = res.has_more ? res.next_cursor : undefined
+      if (res.request_status?.type === 'incomplete') throw new Error('Incomplete prompt list')
+      if (!res.has_more) break
+      if (!res.next_cursor || seen.has(res.next_cursor)) throw new Error('Invalid prompt cursor')
+      cursor = res.next_cursor
+      seen.add(cursor)
     } while (cursor)
 
     return { items, source: 'notion' }
   } catch (err) {
-    console.error('[notion] fetch failed:', err)
+    console.error('[notion] fetch failed', err)
     return { items: [], source: 'unavailable' }
   }
 }
 
+export async function fetchPrompts(): Promise<PromptList> {
+  if (!notion) return useExamples ? { items: mockPrompts, source: 'mock' } : { items: [], source: 'unavailable' }
+  pendingList ??= loadPrompts(notion).finally(() => {
+    pendingList = undefined
+  })
+  return pendingList
+}
+
 export async function fetchPromptById(id: string): Promise<PromptItem | null> {
-  const notion = getClient()
-  if (!notion) {
-    if (process.env.NODE_ENV === 'production' || NOTION_TOKEN || NOTION_DATABASE_ID) return null
-    return mockPrompts.find((p) => p.id === id) ?? null
-  }
+  if (useExamples) return mockPrompts.find((item) => item.id === id) ?? null
+  if (!notion) throw new Error('Prompt source unavailable')
+  if (!/^(?:[a-f\d]{32}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i.test(id)) return null
 
   try {
-    const page = await notion.pages.retrieve({ page_id: id })
-    return pageToPrompt(page)
+    const source = await getSourceId(notion)
+    const page = await notion.pages.retrieve({ page_id: id }).catch((err: unknown) => {
+      if (err && typeof err === 'object' && 'code' in err && err.code === 'object_not_found') return null
+      throw err
+    })
+    if (!page || !('properties' in page)) return null
+    return pageToPrompt(page, source)
   } catch (err) {
-    console.error('[notion] page fetch failed:', err)
-    return null
+    console.error('[notion] page fetch failed', err)
+    throw new Error('Prompt source unavailable')
   }
 }

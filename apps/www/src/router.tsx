@@ -16,6 +16,7 @@ export function getRouter() {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    scrollRestorationBehavior: 'instant',
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
   })
@@ -26,6 +27,10 @@ export function getRouter() {
 }
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    fromPromptWall?: boolean
+  }
+
   interface Register {
     router: ReturnType<typeof getRouter>
   }

@@ -10,7 +10,13 @@ export const Route = createFileRoute('/sitemap.xml')({
   server: {
     handlers: {
       GET: async () => {
-        const { items } = await fetchPrompts()
+        const { items, source } = await fetchPrompts()
+        if (source === 'unavailable') {
+          return new Response('Sitemap temporarily unavailable', {
+            status: 503,
+            headers: { 'Cache-Control': 'no-store', 'Retry-After': '60' },
+          })
+        }
         const urls = [
           `<url><loc>${xmlEscape(siteConfig.url)}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`,
           ...items.map(

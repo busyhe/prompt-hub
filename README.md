@@ -1,132 +1,74 @@
 # Prompt Hub
 
-一个 Prompt 管理应用：单页卡片墙展示所有 prompt（文本 / 图片 / 视频 / 音频 / 网页 / 代码 / Agent），支持搜索、一键复制、链接分享，数据存储在 Notion database。
+从 Notion 读取已发布的提示词，在卡片墙中检索、预览、复制和分享。支持文本、图片、视频、音频、网页、代码和 Agent。站点只读取数据，内容编辑和发布仍在 Notion 完成。
 
-基于 [tanstack-starter](https://github.com/busyhe/tanstack-starter) 脚手架（TanStack Start + pnpm + Turborepo Monorepo）。
+## 本地运行
 
-## 功能
+建议使用与 CI 一致的 Node.js 22 和 pnpm 10.27.0。在仓库根目录运行以下命令。
 
-- **卡片墙**：按类型自适应展示 —— 图片卡带示例图、视频卡悬停播放、音频卡内嵌播放器、网页卡带截图和链接、文本/代码/Agent 卡展示 prompt 正文
-- **搜索**：按名称、类型、标签、模型、prompt 内容多关键词检索，类型筛选 chips
-- **复制**：卡片和详情页均可一键复制 prompt
-- **分享**：复制 `/p/<id>` 卡片链接（支持系统分享面板），打开即查看详情
-- **Notion 数据源**：通过 `@notionhq/client` 服务端读取；未配置时用内置示例数据运行
-
-## 快速开始
-
-```bash
-pnpm install
-pnpm dev   # http://localhost:3000
-```
-
-默认使用示例数据。接入 Notion 见 [docs/notion-setup.md](./docs/notion-setup.md)，配置好 database 后：
-
-```bash
-# apps/www/.env
-NOTION_TOKEN=ntn_xxx
-NOTION_DATABASE_ID=xxx
-```
-
-## 关键目录
-
-```
-apps/www/src/
-├── lib/prompts/        # 类型定义、Notion 数据访问、mock 数据
-├── server/prompts.ts   # server functions
-├── components/prompts/ # 卡片、搜索墙、复制/分享按钮、媒体预览
-└── routes/
-    ├── index.tsx       # 卡片墙首页
-    └── p.$id.tsx       # 卡片详情（分享落地页）
-```
-
-## 技术栈
-
-- **框架**: [TanStack Start](https://tanstack.com/start) + [TanStack Router](https://tanstack.com/router)
-- **构建工具**: [Vite 8](https://vite.dev)
-- **UI**: React 19 + [Tailwind CSS 4](https://tailwindcss.com) + [shadcn/ui](https://ui.shadcn.com)
-- **语言**: TypeScript 5.9
-- **包管理**: pnpm 10 (workspace + catalog)
-- **任务编排**: [Turborepo](https://turbo.build)
-- **测试**: Vitest + Testing Library
-- **代码规范**: ESLint 9 + Prettier + Lefthook + Commitizen
-
-## 项目结构
-
-```
-tanstack-starter/
-├── apps/
-│   └── www/                    # TanStack Start 应用
-├── packages/
-│   ├── ui/                     # 共享 UI 组件库 (shadcn/ui)
-│   ├── eslint-config/          # 共享 ESLint 配置
-│   └── typescript-config/      # 共享 TypeScript 配置
-├── scripts/                    # 工程脚本
-├── turbo.json                  # Turborepo 配置
-├── pnpm-workspace.yaml         # pnpm workspace + catalog
-└── lefthook.yml                # Git hooks
-```
-
-## 环境要求
-
-- Node.js `>= 20`
-- pnpm `10.27.0`
-
-## 快速开始
-
-```bash
-# 安装依赖
-pnpm install
-
-# 启动开发服务器 (默认 http://localhost:3000)
+```sh
+pnpm install --frozen-lockfile
 pnpm dev
-
-# 构建
-pnpm build
-
-# 类型检查
-pnpm check-types
-
-# Lint
-pnpm lint
-
-# 格式化
-pnpm format
 ```
 
-## 常用脚本
+打开 [localhost:3000](http://localhost:3000)。开发环境未提供任何 Notion 配置时会使用[内置示例](./apps/www/src/lib/prompts/mock.ts)。要接入自己的内容，请按 [Notion 配置指南](./docs/notion-setup.md) 创建数据源，将 [apps/www/.env.example](./apps/www/.env.example) 复制到 `apps/www/.env`，填写配置后重启。
 
-| 命令               | 说明                          |
-| ------------------ | ----------------------------- |
-| `pnpm dev`         | 启动所有应用的开发模式        |
-| `pnpm build`       | 构建所有应用与包              |
-| `pnpm lint`        | 运行 ESLint                   |
-| `pnpm check-types` | TypeScript 类型检查           |
-| `pnpm test`        | 运行 Vitest 测试              |
-| `pnpm format`      | Prettier 格式化               |
-| `pnpm clean`       | 清理构建产物与 `node_modules` |
-| `pnpm commit`      | 使用 czg 创建规范化提交       |
-| `pnpm release`     | 使用 bumpp 统一更新版本号     |
+| 变量 | 用途 |
+| --- | --- |
+| `NOTION_TOKEN` | 服务端读取 Notion 的集成密钥 |
+| `NOTION_DATABASE_ID` | 数据库 ID，应用读取其中第一个数据源 |
+| `VITE_SITE_URL` | 对外站点地址，供规范链接、分享元数据和站点地图使用。构建前设置，末尾不加斜杠 |
+| `VITE_GA_ID` | 可选的 Google Analytics 衡量 ID |
+
+生产环境缺少配置、仅提供一项 Notion 配置或请求失败时，页面提示暂时不可用。生产环境不会显示示例内容。密钥仅供服务端读取，请勿添加 `VITE_` 前缀。
+
+## 检索与分享
+
+- 输入多个词会同时匹配标题、提示词原文、描述、类型、标签和模型。可组合类型、标签和模型进一步筛选，按 Esc 清空搜索。
+- 默认先渲染 24 张卡片，可逐批展开。搜索覆盖全部已发布记录，复制会保留完整原文和换行。
+- 桌面端可悬停预览静音视频，开启减少动态效果后改为手动播放。触屏用户可以点按播放。音频使用浏览器控件。
+- 通过卡片打开详情，再返回列表时恢复筛选、展开数量和滚动位置。列表网址会带上筛选参数。分享单条内容只使用 `/p/<id>`。
+- 用户取消系统分享时不会写入剪贴板。浏览器无法自动复制时会展示可手动选择的文本。
+
+## 数据读取与故障处理
+
+首页和站点地图同时读取同一数据源时，同一服务实例共享正在执行的查询。每页最多读取 100 条，后续按游标继续。服务端保留数据源 ID，查询结束后释放列表。分批渲染减少首屏元素和媒体开销，完整的已发布列表仍会发送给浏览器以支持本地全文搜索。
+
+详情页单独读取记录并检查归属和发布状态。缺失、未发布或已归档的记录返回 404。上游故障时详情页允许重试，详情和站点地图返回不可缓存的 503。首页区分空库和加载失败。正常的站点地图响应允许缓存一小时。
+
+## 开发与检查
+
+项目基于 [tanstack-starter](https://github.com/busyhe/tanstack-starter)，采用 TanStack Start、React 19、Vite 8、Tailwind CSS 4 和 Nitro。使用 pnpm workspace 和 Turborepo 管理应用与共享包。公共依赖版本由 [pnpm-workspace.yaml](./pnpm-workspace.yaml) 管理。
+
+| 目录 | 职责 |
+| --- | --- |
+| [apps/www/src/routes](./apps/www/src/routes) | 首页、详情页、站点地图、健康检查等文件路由 |
+| [apps/www/src/lib/prompts](./apps/www/src/lib/prompts) | 数据类型、Notion 读取、搜索和媒体识别 |
+| [apps/www/src/server](./apps/www/src/server) | 服务端函数 |
+| [apps/www/src/components/prompts](./apps/www/src/components/prompts) | 卡片墙、详情、媒体画廊、复制和分享 |
+| [packages/ui](./packages/ui) | 共享组件及样式 |
+
+| 命令 | 说明 |
+| --- | --- |
+| `pnpm lint` | ESLint 检查，警告上限为 0 |
+| `pnpm check-types` | TypeScript 类型检查 |
+| `pnpm test` | Vitest 和 Testing Library 测试，使用模拟 Notion 和浏览器接口 |
+| `pnpm build` | 生产构建 |
+| `pnpm format` | 用 Prettier 格式化源码和 Markdown |
+| `pnpm clean` | 删除构建产物和依赖目录 |
+| `pnpm commit` | 使用 czg 创建规范化提交 |
+| `pnpm release` | 使用 bumpp 更新工作区版本 |
 
 ## 部署
 
-`pnpm build` 产出 Nitro node-server 产物(`apps/www/.output`),可直接 `node apps/www/.output/server/index.mjs` 运行,或使用仓库根的 [Dockerfile](Dockerfile) 容器化:
+为构建环境设置公开站点地址，在运行环境中提供 Notion 变量。默认 Node 构建完成后可以启动 Nitro 服务。
 
-```bash
-docker build -t tanstack-starter .
-docker run -p 3000:3000 tanstack-starter
+```sh
+pnpm build
+node --env-file-if-exists=apps/www/.env apps/www/.output/server/index.mjs
 ```
 
-如需部署到 Vercel / Cloudflare 等平台,修改 Nitro preset 即可。
-
-## 依赖管理
-
-本项目使用 pnpm **catalog** 统一管理依赖版本。新增公共依赖时，请先在 [pnpm-workspace.yaml](pnpm-workspace.yaml) 的 `catalog` 中声明版本，再在对应 package 中以 `"catalog:"` 引用。
-
-## Git 工作流
-
-- 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)，推荐使用 `pnpm commit`
-- [Lefthook](lefthook.yml) 在提交前自动执行 Prettier 格式化；lint / 类型检查 / 测试由 CI 执行
-- 版本发布使用 [bumpp](https://github.com/antfu-collective/bumpp)
+仓库还提供 [Dockerfile](./Dockerfile)。容器构建时应排除本地环境文件，在运行时单独注入服务端变量。
 
 ## License
 

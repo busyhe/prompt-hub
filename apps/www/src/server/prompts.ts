@@ -6,7 +6,7 @@ export const getPrompts = createServerFn({ method: 'GET' }).handler(async () => 
 })
 
 export const getPrompt = createServerFn({ method: 'GET' })
-  .inputValidator((id: string) => id)
+  .inputValidator((id: string) => (typeof id === 'string' ? id : ''))
   .handler(async ({ data }) => {
     return fetchPromptById(data)
   })

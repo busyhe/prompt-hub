@@ -1,82 +1,141 @@
-import { ExternalLink } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ExternalLink, ImageOff, Play } from 'lucide-react'
+import { mediaKind, webUrl } from '@/lib/prompts/media'
 import type { PromptItem } from '@/lib/prompts/types'
-import { cn } from '@workspace/ui/lib/utils'
 
-const VIDEO_EXT = /\.(mp4|webm|mov|m4v)(\?|$)/i
-const AUDIO_EXT = /\.(mp3|wav|ogg|m4a|flac)(\?|$)/i
-
-function isVideoUrl(url: string) {
-  return VIDEO_EXT.test(url)
-}
-function isAudioUrl(url: string) {
-  return AUDIO_EXT.test(url)
-}
-
-/**
- * Renders the example-output area of a card, adapting to the prompt type
- * and the actual media file. Returns null when there is nothing to show.
- */
-export function MediaPreview({
-  item,
-  interactive = false,
-  className,
-}: {
-  item: PromptItem
-  /** true on detail page: video controls enabled */
-  interactive?: boolean
-  className?: string
-}) {
+export function MediaPreview({ item }: { item: PromptItem }) {
+  const [failedUrl, setFailedUrl] = useState<string>()
+  const hoverPlayback = useRef(false)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [started, setStarted] = useState(false)
   const media = item.media[0]
+  if (!media) return null
 
-  if (media && (item.type === 'video' || isVideoUrl(media.url))) {
+  const kind = mediaKind(media, item.type)
+  const label = media.name || item.title
+  const onError = () => setFailedUrl(media.url)
+
+  if (failedUrl === media.url) {
     return (
-      <div className={cn('relative overflow-hidden bg-muted', className)}>
+      <div
+        role="status"
+        className="pointer-events-none flex items-center justify-center gap-2 bg-muted/50 p-5 text-xs text-muted-foreground"
+      >
+        <ImageOff className="size-4" />
+        预览加载失败，仍可查看提示词
+      </div>
+    )
+  }
+
+  if (kind === 'video') {
+    const poster = item.media.find((entry) => mediaKind(entry, item.type) === 'image')
+    return (
+      <div
+        className="relative z-10 aspect-video bg-muted"
+        onPointerEnter={(event) => {
+          const video = videoRef.current
+          if (
+            event.pointerType !== 'mouse' ||
+            !video?.paused ||
+            !video.muted ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          )
+            return
+          hoverPlayback.current = true
+          void video.play().catch(() => {
+            hoverPlayback.current = false
+          })
+        }}
+        onPointerDown={() => {
+          hoverPlayback.current = false
+        }}
+        onKeyDown={() => {
+          hoverPlayback.current = false
+        }}
+        onPointerLeave={() => {
+          if (hoverPlayback.current) videoRef.current?.pause()
+          hoverPlayback.current = false
+        }}
+      >
         <video
+          ref={videoRef}
           src={media.url}
-          className="aspect-video w-full object-cover"
-          muted={!interactive}
+          aria-label={label}
+          className="absolute inset-0 size-full object-cover"
+          muted
           loop
           playsInline
-          controls={interactive}
-          preload="metadata"
-          onMouseEnter={interactive ? undefined : (e) => void e.currentTarget.play().catch(() => {})}
-          onMouseLeave={interactive ? undefined : (e) => e.currentTarget.pause()}
+          controls={started}
+          preload="none"
+          onPlaying={() => setStarted(true)}
+          onError={onError}
         />
-        {!interactive && (
-          <span className="absolute bottom-2 right-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
-            悬停播放
-          </span>
+        {!started && (
+          <button
+            type="button"
+            aria-label={'播放视频 · ' + label}
+            className="absolute inset-0 grid size-full cursor-pointer place-items-center overflow-hidden bg-linear-to-br from-slate-950 via-slate-800 to-indigo-950 text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            onClick={() => {
+              hoverPlayback.current = false
+              void videoRef.current?.play().catch(onError)
+            }}
+          >
+            {poster && (
+              <img
+                src={poster.url}
+                loading="lazy"
+                decoding="async"
+                alt=""
+                className="pointer-events-none absolute inset-0 size-full object-cover opacity-75"
+                onError={(e) => {
+                  e.currentTarget.hidden = true
+                }}
+              />
+            )}
+            <span className="pointer-events-none relative grid size-12 place-items-center rounded-full border border-white/40 bg-white/15 backdrop-blur-sm">
+              <Play className="ml-0.5 size-5 fill-current" />
+            </span>
+          </button>
         )}
       </div>
     )
   }
 
-  if (media && (item.type === 'audio' || isAudioUrl(media.url))) {
+  if (kind === 'audio') {
     return (
-      <div className={cn('bg-muted/50 px-4 py-3', className)}>
-        <audio src={media.url} controls className="h-9 w-full" preload="none" />
-      </div>
-    )
-  }
-
-  if (media) {
-    return (
-      <div className={cn('relative overflow-hidden bg-muted', className)}>
-        <img
+      <div className="bg-muted/50 px-4 py-3">
+        <audio
           src={media.url}
-          alt={media.name || item.title}
-          loading="lazy"
-          className="aspect-video w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+          aria-label={label}
+          controls
+          className="relative z-10 h-10 w-full"
+          preload="none"
+          onError={onError}
         />
-        {item.type === 'webpage' && item.link && (
-          <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
-            <ExternalLink className="size-2.5" />
-            {new URL(item.link).hostname}
-          </span>
-        )}
       </div>
     )
   }
 
-  return null
+  const hostname = item.type === 'webpage' ? webUrl(item.link)?.hostname : null
+  return (
+    <div className="pointer-events-none relative overflow-hidden bg-muted">
+      <img
+        src={media.url}
+        alt={label}
+        loading="lazy"
+        decoding="async"
+        onError={onError}
+        ref={(node) => {
+          if (node?.complete && !node.naturalWidth) onError()
+        }}
+        className="aspect-video w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.02]"
+      />
+      {hostname && (
+        <span className="absolute bottom-2 right-2 inline-flex max-w-[90%] items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
+          <ExternalLink className="size-2.5 shrink-0" />
+          <span className="truncate">{hostname}</span>
+        </span>
+      )}
+    </div>
+  )
 }

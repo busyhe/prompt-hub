@@ -1,90 +1,27 @@
-# www
+# Prompt Hub web app
 
-A [TanStack Start](https://tanstack.com/start) app living inside a pnpm + Turbo monorepo.
+A TanStack Start and React 19 app with file-based routing, server-rendered pages, Tailwind CSS 4 and shared [UI components](../../packages/ui). Vite builds the client and Nitro server.
 
-## Tech Stack
+## Run locally
 
-- **Framework**: [TanStack Start](https://tanstack.com/start) + [TanStack Router](https://tanstack.com/router) (file-based routing, SSR)
-- **UI**: React 19, [Tailwind CSS v4](https://tailwindcss.com/), [lucide-react](https://lucide.dev/), [`next-themes`](https://github.com/pacocoursey/next-themes) for dark mode
-- **Shared**: [`@workspace/ui`](../../packages/ui) — internal component library
-- **Tooling**: Vite 8, TypeScript 5.9 (strict), Vitest + Testing Library + jsdom
+Use Node.js 22 and pnpm 10.27.0. From the repository root, run the following commands.
 
-## Prerequisites
-
-- Node.js **>= 20**
-- pnpm **>= 10.27**
-
-## Quick Start
-
-Run from the monorepo root:
-
-```bash
-pnpm install
-cp apps/www/.env.example apps/www/.env
-
-# start every app via turbo
-pnpm dev
-
-# or only this app
+```sh
+pnpm install --frozen-lockfile
 pnpm --filter www dev
 ```
 
-The dev server runs on [http://localhost:3000](http://localhost:3000).
+Open [localhost:3000](http://localhost:3000). Development uses [sample prompts](./src/lib/prompts/mock.ts) when both Notion variables are absent. For real data, copy [.env.example](./.env.example) to `apps/www/.env`, configure `NOTION_TOKEN` and `NOTION_DATABASE_ID`, and restart. See the [Notion setup guide](../../docs/notion-setup.md).
 
-## Scripts
+Both values are server-only. Set the public origin in `VITE_SITE_URL` before building. `VITE_GA_ID` is optional. Missing production credentials, partial configuration and service failures show an unavailable state. An empty connected database has its own empty state.
 
-| Command        | Description                    |
-| -------------- | ------------------------------ |
-| `pnpm dev`     | Start Vite dev server on :3000 |
-| `pnpm build`   | Build for production           |
-| `pnpm preview` | Preview the production build   |
-| `pnpm test`    | Run Vitest once                |
+## How the wall works
 
-Run scoped from the root with `pnpm --filter www <script>`.
+- [Server functions](./src/server/prompts.ts) read from the configured database. The [Notion adapter](./src/lib/prompts/notion.ts) shares concurrent list requests and checks visibility on detail pages.
+- [Search](./src/lib/prompts/search.ts) indexes the entire available collection. The [wall](./src/components/prompts/prompt-wall.tsx) renders 24 cards at a time. The URL retains filters and expanded counts. Shared prompts use a clean `/p/<id>` link.
+- Cards support native audio controls and manual video playback. The [detail gallery](./src/components/prompts/prompt-gallery.tsx) also supports mixed media, image zoom and keyboard navigation.
+- Theme selection follows the system until the user overrides it. When storage is unavailable, changes apply to the current page session.
 
-## Environment Variables
+## Checks
 
-Defined in [.env.example](.env.example):
-
-| Variable        | Required | Description                                           |
-| --------------- | -------- | ----------------------------------------------------- |
-| `VITE_SITE_URL` | yes      | Public base URL of the site (used for OG metadata).   |
-| `VITE_GA_ID`    | no       | Google Analytics ID — analytics is disabled if empty. |
-
-## Project Structure
-
-```text
-src/
-├── routes/              # file-based routes (__root, index, api.health, ...)
-├── components/          # site-header, site-footer, providers, header/*, analytics
-├── config/site.ts       # site metadata (name, description, links)
-├── assets/              # static images
-├── router.tsx           # router setup
-├── routeTree.gen.ts     # auto-generated — do not edit
-└── styles.css           # Tailwind entry
-```
-
-Configuration lives in [vite.config.ts](vite.config.ts) and [tsconfig.json](tsconfig.json).
-
-### Path Aliases
-
-Both `@/*` and `#/*` resolve to `src/*`:
-
-```ts
-import { siteConfig } from '@/config/site'
-import { Providers } from '#/components/providers'
-```
-
-## Monorepo Context
-
-This app is one workspace inside a [Turbo](https://turbo.build/)-orchestrated pnpm monorepo. Related packages:
-
-- [`packages/ui`](../../packages/ui) — shared UI components (`@workspace/ui`)
-- [`packages/eslint-config`](../../packages/eslint-config) — shared ESLint presets
-- [`packages/typescript-config`](../../packages/typescript-config) — shared `tsconfig` bases
-
-Monorepo-wide scripts (build, lint, check-types) are defined in the [root package.json](../../package.json).
-
-## Author
-
-Created by [busyhe](https://github.com/busyhe).
+Run `pnpm lint`, `pnpm check-types`, `pnpm test` and `pnpm build` from the root. Tests use mocked service responses and browser APIs. The default Node server runs from `apps/www/.output/server/index.mjs`. Deployment details are in the [root README](../../README.md).

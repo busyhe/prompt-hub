@@ -1,8 +1,7 @@
 import type { PromptItem } from './types'
 
 /**
- * Mock data used when NOTION_TOKEN / NOTION_DATABASE_ID is not configured,
- * so the app runs out of the box. Covers every card type.
+ * Development examples for an unconfigured local app. Covers every card type.
  */
 export const mockPrompts: PromptItem[] = [
   {
