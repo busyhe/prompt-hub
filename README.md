@@ -4,12 +4,14 @@
 
 ## 本地运行
 
-建议使用与 CI 一致的 Node.js 22 和 pnpm 10.27.0。在仓库根目录运行以下命令。
+项目需要 Node.js 22.12.0 或更高版本。建议与 CI 一样使用 Node.js 22 和 pnpm 10.27.0。在仓库根目录运行以下命令。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
+
+安装依赖时沿用当前环境的包源配置。如需使用镜像，可单次运行 `pnpm install --frozen-lockfile --registry=https://registry.npmmirror.com`。
 
 打开 [localhost:3000](http://localhost:3000)。开发环境未提供任何 Notion 配置时会使用[内置示例](./apps/www/src/lib/prompts/mock.ts)。要接入自己的内容，请按 [Notion 配置指南](./docs/notion-setup.md) 创建数据源，将 [apps/www/.env.example](./apps/www/.env.example) 复制到 `apps/www/.env`，填写配置后重启。
 
@@ -68,7 +70,7 @@ pnpm build
 node --env-file-if-exists=apps/www/.env apps/www/.output/server/index.mjs
 ```
 
-仓库还提供 [Dockerfile](./Dockerfile)。容器构建时应排除本地环境文件，在运行时单独注入服务端变量。
+仓库还提供 [Dockerfile](./Dockerfile)。构建上下文排除了 Git 元数据和本地环境文件。使用 `--build-arg VITE_SITE_URL=https://example.com` 指定公开地址，可选传入 `VITE_GA_ID`。仅在运行容器时注入 `NOTION_TOKEN` 和 `NOTION_DATABASE_ID`。
 
 ## License
 

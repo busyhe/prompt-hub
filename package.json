@@ -6,11 +6,10 @@
     "build": "turbo build",
     "check-types": "turbo check-types",
     "clean": "node ./scripts/clean.mjs",
-    "commit": "czg",
+    "commit": "GIT_EDITOR=cat czg",
     "dev": "turbo dev",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "lint": "turbo lint",
-    "prepare": "git config --local core.editor cat",
     "release": "LEFTHOOK=0 bumpp package.json apps/*/package.json --all",
     "test": "turbo test"
   },
@@ -28,7 +27,7 @@
   },
   "packageManager": "pnpm@10.27.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

@@ -4,5 +4,7 @@
 **/.tanstack
 **/.nitro
 **/dist
+**/.vercel
+**/.env*
 .git
 Dockerfile

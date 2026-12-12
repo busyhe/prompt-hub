@@ -4,6 +4,8 @@ RUN corepack enable
 WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile
+ARG VITE_SITE_URL
+ARG VITE_GA_ID
 RUN pnpm build
 
 # Runtime stage — nitro node-server output is self-contained
